@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Splatter
+Comment=Unofficial Linux launcher for Battle.net games
+Exec=splatter
+Icon=splatter
+Terminal=false
+Categories=Game;
+Keywords=Battle.net;Proton;UMU;

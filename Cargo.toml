@@ -1,0 +1,16 @@
+[package]
+name = "splatter"
+version = "0.1.0"
+edition = "2024"
+description = "Unofficial Linux desktop companion for Battle.net"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "239ec1d0ba08a6ad06d2f2a7ce4922409301cb37", default-features = false, features = ["native-file-dialog", "cpu-boot", "x11", "wayland-csd-frame", "wayland-csd-title", "embedded-fonts", "text-full", "text-edit", "icons", "svg", "jpeg", "png", "headless", "devtools", "accessibility", "wgsl-compiler"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = "symbols"

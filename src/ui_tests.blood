@@ -1,0 +1,63 @@
+namespace splatter
+
+test "Blood UI routes library and setup clicks at minimum size" {
+    provide { std.sys.Host, Gio } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let s = load(tmp.join("settings.json")?)
+        s.ready = false
+        let scene = ui.Scene.new<Action>(960.0, 680.0)
+        let shell = ui.FakeShell {}
+        let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+        let root = ui.key("root")
+        let body = root.child("body")
+        let play = body.child("game").child("hero").child("info").child("controls").child("play")
+        let .Some(play_rect) = scene.rect_of(play) else { assert false; return }
+        assert play_rect.y + play_rect.h <= 680.0
+        for pos in [root.child("pins").child("library"), root.child("pins").child("WoW"), play] {
+            let .Some(rect) = scene.rect_of(pos) else { assert false; return }
+            let x = rect.x + 10.0
+            let y = rect.y + 12.0
+            for event in [ui.Input.Down { x: x, y: y }, ui.Input.Up { x: x, y: y }] {
+                scene.input_with(mut s, event, draw) { mut state, move msg, move cmds =>
+                    update(mut state, msg)
+                    move cmds
+                }
+            }
+            let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+            if pos == play { assert s.page == .Settings }
+            else if pos == root.child("pins").child("library") { assert s.page == .Library }
+            else { assert s.page == .Game }
+        }
+        assert scene.rect_of(body.child("settings").child("actions").child("save")).is_some()
+        assert s.fields.len() == 5
+    }
+}
+
+test "Blood file browser preserves draft fields and selects files or folders" {
+    provide { std.sys.Host, Gio } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let s = load(tmp.join("settings.json")?)
+        let folder = tmp.join("games")?
+        let exe = tmp.join("umu-run")?
+        std.sys.Fs.make_dir_all(folder)?
+        std.sys.write_text(exe, "")?
+        update(mut s, .Settings)
+        update(mut s, .Edit(0, tmp.path().clone()))
+        update(mut s, .Browse(0))
+        assert s.page == .Picker
+        assert s.picker.folders.contains("games")
+        assert s.picker.files.is_empty()
+        update(mut s, .Choose(0, folder.clone()))
+        update(mut s, .Edit(2, exe.clone()))
+        update(mut s, .Browse(2))
+        assert s.picker.files.contains("umu-run")
+        update(mut s, .Filter("umu"))
+        assert s.picker.filter == "umu"
+        update(mut s, .Cancel)
+        assert s.fields[0] == folder
+        assert s.fields[2] == exe
+        assert s.cfg.umu == "umu-run"
+    }
+}

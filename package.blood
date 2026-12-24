@@ -1,0 +1,15 @@
+Package {
+    name: "splatter"
+    version: "0.2.0"
+    toolchain: "0.0.21"
+    src: "src"
+    entry: "splatter.main"
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "image", source: .Blood }
+    ]
+    ffi: .Some { value: Ffi {
+        symbols: ["g_*", "splatter_*"]
+        linux: Link { libs: ["gio-2.0", "gobject-2.0", "glib-2.0", "wgpu_native", "wayland-client", "xcb", "xcb-randr", "xkbcommon", "freetype", "harfbuzz", "fontconfig", "dbus-1"] }
+    } }
+}

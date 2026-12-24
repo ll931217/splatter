@@ -1,0 +1,92 @@
+namespace splatter
+
+priv fn file(path: str, executable: bool) -> bool needs { std.sys.Fs } {
+    if !path.starts_with("/") { return false }
+    try {
+        let info = std.sys.Fs.stat(std.sys.Fs.resolve(path)?)?
+        info.kind == .File && (!executable || (info.mode & 73) != 0)
+    } catch { std.sys.IoError { .. } => false }
+}
+
+priv fn runner(cfg: Config) -> str needs { std.sys.Env, std.sys.Fs } {
+    if cfg.umu == "umu-run" {
+        let paths = std.sys.Env.var("PATH") ?? ""
+        for dir in paths.split(":") {
+            let path = std.path.join(dir, "umu-run")
+            if file(path, true) { return path }
+        }
+    } else if file(cfg.umu, true) { return cfg.umu.clone() }
+    ""
+}
+
+priv fn client(cfg: Config) -> str needs { std.sys.Fs } {
+    if cfg.client is .Some(path) {
+        let name = std.text.ascii_lower_str(std.path.file_name(path) ?? "")
+        if (name == "battle.net.exe" || name == "battle.net launcher.exe") && file(path, false) { return path.clone() }
+        return ""
+    }
+    for dir in ["Program Files (x86)", "Program Files"] {
+        for name in ["Battle.net.exe", "Battle.net Launcher.exe"] {
+            let path = "${cfg.prefix}/drive_c/$dir/Battle.net/$name"
+            if file(path, false) { return path }
+        }
+    }
+    ""
+}
+
+priv fn validate(cfg: Config) -> str needs { std.sys.Env, std.sys.Fs } {
+    let p = std.path.normalize(cfg.prefix)
+    if !p.starts_with("/") || p == "/" || p == (std.sys.Env.var("HOME") ?? "") {
+        return "Choose an absolute path to a dedicated Wine prefix."
+    }
+    if std.sys.Fs.exists(p) ?? true {
+        let valid = try {
+            let entries = std.sys.Fs.list(p)?
+            entries.is_empty() || std.sys.Fs.stat(std.sys.Fs.resolve("$p/drive_c")?)?.kind == .Dir
+        } catch { std.sys.IoError { .. } => false }
+        if !valid { return "Select an empty directory or a Wine prefix containing drive_c." }
+    }
+    if cfg.client.is_some() && client(cfg).is_empty() { return "Choose Battle.net.exe or Battle.net Launcher.exe, or leave the field blank." }
+    if cfg.umu != "umu-run" && !file(cfg.umu, true) { return "Choose an executable umu-run, or enter umu-run to search PATH." }
+    if cfg.proton != "GE-Proton" && (!cfg.proton.starts_with("/") || !file(std.path.join(cfg.proton, "proton"), true)) {
+        return "Choose a GE-Proton directory containing the proton executable."
+    }
+    ""
+}
+
+priv fn product(game: Game, version: str) -> str {
+    if game.id == "WoW" {
+        if version == "Classic" { return "WoW_wow_classic" }
+        if version == "Era" { return "WoW_wow_classic_era" }
+    }
+    game.id.clone()
+}
+
+priv enum Target { Client, Game(u64), Installer(str) }
+priv struct Launch {
+    pub argv: Vec<str>
+    pub cwd: str
+    pub installing: bool
+}
+
+priv fn plan(cfg: Config, games: Vec<Game>, target: Target) -> Result<Launch, str> needs { std.sys.Fs, std.sys.Env } {
+    let problem = validate(cfg)
+    if !problem.is_empty() { return .Err(problem) }
+    let umu = runner(cfg)
+    if umu.is_empty() { return .Err("Install UMU or choose an absolute path to umu-run.") }
+    let program = if target is .Installer(path) {
+        let name = std.text.ascii_lower_str(std.path.file_name(path) ?? "")
+        if !name.starts_with("battle.net-setup") || !name.ends_with(".exe") || !file(path, false) {
+            return .Err("Choose the official Battle.net-Setup.exe from Blizzard.")
+        }
+        path.clone()
+    } else { client(cfg) }
+    if program.is_empty() { return .Err("Locate or install Battle.net in Launcher settings.") }
+    let cwd = std.path.parent(program) ?? ""
+    let argv: Vec<str> = [umu, program]
+    if target is .Game(i) {
+        if i >= games.len() { return .Err("Unknown game.") }
+        argv.push("--exec=launch ${product(games[i], cfg.wow_version)}")
+    }
+    .Ok(Launch { argv: move argv, cwd: move cwd, installing: target is .Installer(_) })
+}

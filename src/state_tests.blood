@@ -1,0 +1,42 @@
+namespace splatter
+
+test "browsing cannot overwrite unreadable settings" {
+    provide { std.sys.Host, Gio } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let file = tmp.join("settings.json")?
+        std.sys.write_text(file, "invalid")?
+        let s = load(file)
+        assert !s.writable
+        update(mut s, .Library)
+        assert s.page == .Library
+        update(mut s, .Pin(5))
+        assert !s.cfg.favorites.contains("Hero")
+        update(mut s, .Select(1))
+        assert s.cfg.selected == "Fen"
+        update(mut s, .Guide(2))
+        assert s.running.is_empty()
+        update(mut s, .Settings)
+        assert s.fields.len() == 5
+        update(mut s, .Install)
+        assert !s.notice.is_empty()
+        assert !reap(mut s)
+        assert std.sys.Fs.read_text(file)? == "invalid"
+    }
+}
+
+test "library and version survive a restart" {
+    provide { std.sys.Host, Gio } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let path = tmp.join("settings.json")?
+        let s = load(path)
+        update(mut s, .Pin(3))
+        update(mut s, .Version("Era"))
+        update(mut s, .Select(4))
+        let restored = load(path)
+        assert restored.selected == 4
+        assert restored.cfg.wow_version == "Era"
+        assert !restored.cfg.favorites.contains("WTCG")
+    }
+}

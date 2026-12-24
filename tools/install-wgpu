@@ -1,0 +1,18 @@
+#!/bin/sh
+# Linux x86-64 release used with Blood 0.0.21.
+set -eu
+if [ "$(uname -sm)" != "Linux x86_64" ]; then
+    echo 'Install wgpu-native v29 for your platform and set WGPU_PREFIX.' >&2
+    exit 1
+fi
+prefix=${WGPU_PREFIX:-"$HOME/.local/wgpu-native"}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+curl -fsSL --proto '=https' --proto-redir '=https' \
+    https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip -o wgpu.zip
+echo '95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a  wgpu.zip' | sha256sum --check -
+unzip -q wgpu.zip 'include/webgpu/*.h' 'lib/libwgpu_native.so'
+install -d "$prefix/include/webgpu" "$prefix/lib"
+install -m644 include/webgpu/*.h "$prefix/include/webgpu/"
+install -m755 lib/libwgpu_native.so "$prefix/lib/"

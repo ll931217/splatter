@@ -4,10 +4,24 @@ UMU_SHA256 := eb590691841f7fad3fc3ad8fd5db4ccb87849fe7948e62b28ece7a4ee48cc851
 UMU_URL := https://github.com/Open-Wine-Components/umu-launcher/releases/download/$(UMU_VERSION)/umu-launcher-$(UMU_VERSION)-zipapp.tar
 UMU_DIR := target/umu-$(UMU_VERSION)
 
-.PHONY: build run install
+BLOOD_CC ?= $(CURDIR)/target/cc/bin/clang
+export BLOOD_CC
 
-build:
-	cargo build --release --locked
+.DEFAULT_GOAL := build
+.PHONY: wgpu compiler build test run install
+
+wgpu:
+	tools/install-wgpu
+
+compiler:
+	@tools/setup-cc
+
+build: compiler
+	mkdir -p target
+	blood build -o target/splatter
+
+test: compiler
+	blood test
 
 # Keep the optional zipapp in the build directory, off the system PATH.
 $(UMU_DIR)/umu-run:
@@ -18,12 +32,16 @@ $(UMU_DIR)/umu-run:
 
 run: build
 	@if command -v umu-run >/dev/null; then \
-		exec target/release/splatter; \
+		exec target/splatter; \
 	else \
-		$(MAKE) "$(UMU_DIR)/umu-run" && PATH="$(CURDIR)/$(UMU_DIR):$$PATH" exec target/release/splatter; \
+		$(MAKE) "$(UMU_DIR)/umu-run" && PATH="$(CURDIR)/$(UMU_DIR):$$PATH" exec target/splatter; \
 	fi
 
 install: build
-	install -Dm755 target/release/splatter "$(DESTDIR)$(PREFIX)/bin/splatter"
+	install -Dm755 target/splatter "$(DESTDIR)$(PREFIX)/bin/splatter"
 	install -Dm644 assets/icon.svg "$(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/splatter.svg"
 	install -Dm644 assets/splatter.desktop "$(DESTDIR)$(PREFIX)/share/applications/splatter.desktop"
+	install -d "$(DESTDIR)$(PREFIX)/share/splatter/games" "$(DESTDIR)$(PREFIX)/share/splatter/icons"
+	install -m644 assets/icon.svg "$(DESTDIR)$(PREFIX)/share/splatter/"
+	install -m644 assets/games/*.jpg "$(DESTDIR)$(PREFIX)/share/splatter/games/"
+	install -m644 assets/icons/*.png "$(DESTDIR)$(PREFIX)/share/splatter/icons/"

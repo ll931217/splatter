@@ -1,0 +1,92 @@
+namespace splatter
+
+test "shortcut codes are fixed and version only affects WoW" {
+    let games = catalog()
+    let ids = ["WoW", "Fen", "Pro", "WTCG", "S2", "Hero"]
+    for i in 0..games.len() { assert product(games[i], "Retail") == ids[i] }
+    assert product(games[0], "Classic") == "WoW_wow_classic"
+    assert product(games[0], "Era") == "WoW_wow_classic_era"
+    assert product(games[1], "Classic") == "Fen"
+}
+
+test "reject unsafe prefixes and invalid tools" {
+    provide { std.sys.Host } {
+        let cfg = defaults()
+        for p in ["/", "", "relative", "/usr/bin", "/tmp/.."] {
+            cfg.prefix = p.clone()
+            assert !validate(cfg).is_empty()
+        }
+        cfg.prefix = "/tmp/splatter-missing-prefix"
+        cfg.umu = "/missing/executable"
+        assert plan(cfg, catalog(), .Client).is_err()
+    }
+}
+
+test "async launch reaps child and returns failure" {
+    provide { std.sys.Host, Gio } {
+        let cfg = defaults()
+        cfg.prefix = "/tmp"
+        let task = Launch { argv: ["/usr/bin/false"], cwd: "/tmp", installing: false }
+        let p = spawn(cfg, task)
+        assert p != 0
+        defer Gio.unref(p)
+        while Gio.get(p, c"exit") == 0 { let _ = Gio.iterate(0, 1) }
+        assert Gio.get(p, c"exit") == 2
+    }
+}
+
+test "dispatch through a stand-in runner keeps argv and environment intact" {
+    provide { std.sys.Host, Gio } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let dir = tmp.path()
+        let prefix = "$dir/prefix with spaces"
+        let base = "$prefix/drive_c/Program Files (x86)/Battle.net"
+        std.sys.Fs.make_dir_all(base)?
+        let script = r#"printf '%s\n' "$WINEPREFIX" "$PROTONPATH" "$GAMEID" "$PROTON_VERB" "$#" "$@" > "$WINEPREFIX/output""#
+        std.sys.write_text("$base/Battle.net.exe", script)?
+        let cfg = defaults()
+        cfg.prefix = prefix.clone()
+        cfg.umu = "/bin/sh"
+        let games = catalog()
+        assert validate(cfg).is_empty()
+        assert !client(cfg).is_empty()
+        assert !runner(cfg).is_empty()
+        let .Ok(task) = plan(cfg, games, .Game(1)) else { assert false; return }
+        assert task.cwd == base
+        let p = spawn(cfg, task)
+        assert p != 0
+        defer Gio.unref(p)
+        while Gio.get(p, c"exit") == 0 { let _ = Gio.iterate(0, 1) }
+        assert Gio.get(p, c"exit") == 1
+        assert std.sys.Fs.read_text("$prefix/output")? == "$prefix\nGE-Proton\numu-default\nwaitforexitandrun\n1\n--exec=launch Fen\n"
+        let .Ok(social) = plan(cfg, games, .Client) else { assert false; return }
+        assert social.argv.len() == 2
+        assert plan(cfg, games, .Game(100)).is_err()
+        assert plan(cfg, games, .Installer("$base/Battle.net.exe")).is_err()
+    }
+}
+
+test "installer path stays temporary and uses a dedicated new prefix" {
+    provide { std.sys.Host, Gio } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let dir = tmp.path()
+        let path = "$dir/saved/settings.json"
+        let installer = "$dir/Battle.net-Setup.exe"
+        std.sys.write_text(installer, "")?
+        let s = load(path)
+        update(mut s, .Settings)
+        s.fields[0] = "$dir/fresh"
+        s.fields[2] = "/usr/bin/true"
+        s.fields[4] = installer.clone()
+        update(mut s, .Install)
+        assert s.running.len() == 1
+        assert s.running[0].installing
+        update(mut s, .Client)
+        assert s.notice.contains("Close")
+        while !reap(mut s) { let _ = Gio.iterate(0, 1) }
+        assert !std.sys.Fs.read_text(path)?.contains("Setup.exe")
+        assert load(path).cfg == s.cfg
+    }
+}

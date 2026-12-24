@@ -1,0 +1,21 @@
+#!/bin/sh
+# Blood sanitizes include paths. Supply the native WebGPU headers explicitly.
+set -eu
+prefix=${WGPU_PREFIX:-"$HOME/.local/wgpu-native"}
+if [ -d "$prefix/include/webgpu" ]; then
+    set -- -isystem "$prefix/include" -L"$prefix/lib" -Wl,-rpath,"$prefix/lib" "$@"
+fi
+# The Linux host uses ELF inline assembly only for optional autolink
+# records. External Blood dependencies disallow it. Link explicitly instead.
+case " $* " in
+    */linux/*.c*) set -- -U__ELF__ "$@" ;;
+esac
+set -- -DUI_LINUX_HAS_WGPU=1 "$@"
+bin=$(clang --version | awk '/InstalledDir:/ { print $2 }')
+case "$bin" in
+    /nix/store/*)
+        if [ -f /usr/lib/libxcb.so ] && [ -f /lib64/ld-linux-x86-64.so.2 ]; then
+            exec "$bin/clang" --sysroot=/ --gcc-toolchain=/usr -B/usr/bin -Wl,--dynamic-linker=/lib64/ld-linux-x86-64.so.2 "$@"
+        fi ;;
+esac
+exec clang "$@"

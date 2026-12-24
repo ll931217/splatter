@@ -1,0 +1,50 @@
+namespace splatter
+
+// Keep filesystem work out of the view. Page through directories so large folders
+// (notably /usr/bin) don't produce thousands of controls on each redraw.
+priv struct Picker {
+    pub field: u64
+    pub dir: str
+    pub folders: Vec<str> = []
+    pub files: Vec<str> = []
+    pub offset: u64 = 0
+    pub filter: str = ""
+}
+
+priv fn folder_field(i: u64) -> bool { i == 0 || i == 3 }
+
+priv fn directory(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.stat(std.sys.Fs.resolve(path)?)?.kind == .Dir
+    } catch { std.sys.IoError { .. } => false }
+}
+
+priv fn visit(mut s: State, index: u64, dir: str) needs { std.sys.Fs } {
+    let .Ok(entries) = try std.sys.Fs.list(dir) else {
+        s.notice = "Cannot read that folder."
+        return
+    }
+    let p = Picker { field: index, dir: dir.clone() }
+    for entry in entries {
+        if entry.kind == .Dir || (entry.kind == .Symlink && directory(std.path.join(dir, entry.name))) {
+            p.folders.push(entry.name.clone())
+        } else if !folder_field(index) {
+            p.files.push(entry.name.clone())
+        }
+    }
+    p.folders.sort()
+    p.files.sort()
+    s.picker = move p
+    s.page = .Picker
+}
+
+priv fn browse(mut s: State, index: u64) needs { std.sys.Fs, std.sys.Env } {
+    let home = std.sys.Env.var("HOME") ?? "/"
+    let path = s.fields[index].trim()
+    let parent = std.path.parent(path) ?? ""
+    let start = if path.starts_with("/") && directory(path) { path.clone() }
+        else if parent.starts_with("/") && directory(parent) { parent.clone() }
+        else if index == 4 && directory("$home/Downloads") { "$home/Downloads" }
+        else { home.clone() }
+    visit(mut s, index, start)
+}

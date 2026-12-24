@@ -1,6 +1,6 @@
 # Cover art
 
-The built-in image generation tool produced one original six-panel atlas. The launcher embeds the panels as individual JPEG files in reading order.
+The built-in image generation tool produced one original six-panel atlas. The launcher loads the panels as individual JPEG files in reading order.
 
 * [World of Warcraft](games/wow.jpg)
 * [Diablo IV](games/diablo.jpg)

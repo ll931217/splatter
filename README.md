@@ -2,21 +2,30 @@
 
 # Splatter
 
-Splatter is an unofficial native Linux launcher built in Rust with [Anomaly’s Rune](https://github.com/anomalyco/rune). It starts the official Windows Battle.net app through [UMU](https://github.com/Open-Wine-Components/umu-launcher) and [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom). Blizzard handles sign-in, game installation, patching, friends, messages, groups and voice in its own window.
+Splatter is an unofficial native Linux launcher built with [Blood’s native UI framework](https://github.com/anomalyco/blood/tree/v0.0.21/pkg/ui). It starts the official Windows Battle.net app through [UMU](https://github.com/Open-Wine-Components/umu-launcher) and [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom). Blizzard handles sign-in, game installation, patching, friends, messages, groups and voice in its own window.
 
 ![Splatter on first launch](assets/launcher.png)
 
 ## Run on Linux
 
-From a graphical session with Rustup, a C linker, Git and Make installed, run
+Install Blood 0.0.21, Clang 19 or newer, Make, a Vulkan driver and the development libraries for Wayland, XCB (including RandR), xkbcommon, FreeType, HarfBuzz, Fontconfig, D-Bus and GLib/GIO. On Arch Linux these include `wayland libxcb libxkbcommon freetype2 harfbuzz fontconfig dbus glib2`. Install the Vulkan driver for your GPU. Mesa Lavapipe (`vulkan-swrast` on Arch) also works for the launcher on a machine without GPU access.
+
+The renderer requires [wgpu-native v29](https://github.com/gfx-rs/wgpu-native/releases/tag/v29.0.1.1). On Linux x86-64, the following one-time setup uses curl, unzip and sha256sum to install the verified headers and shared library under `~/.local/wgpu-native`. Skip `make wgpu` if you already have v29 under `/usr/local` or set `WGPU_PREFIX` to a custom absolute installation path containing `include/webgpu` and `lib`.
+
+```sh
+make wgpu
+blood pkg fetch
+```
+
+From a Wayland or X11 session, run
 
 ```sh
 make run
 ```
 
-This builds the release executable and uses `umu-run` from your PATH. If missing, Make downloads the [UMU 1.4.4 zipapp](https://github.com/Open-Wine-Components/umu-launcher/releases/tag/1.4.4) into the build directory and verifies the archive’s SHA-256 before extraction. That fallback needs Python 3, curl, tar and sha256sum. It doesn't install anything system-wide. With your own UMU installation, `cargo run --locked` also works.
+This builds the release executable and uses `umu-run` from your PATH. If missing, Make downloads the [UMU 1.4.4 zipapp](https://github.com/Open-Wine-Components/umu-launcher/releases/tag/1.4.4) into the build directory and verifies the archive’s SHA-256 before extraction. That fallback needs Python 3, curl, tar and sha256sum. It doesn't install anything system-wide. With UMU installed, you can also run `make build` and start `./target/splatter` directly.
 
-Rune needs a Wayland or X11 desktop and the [Linux runtime libraries](https://github.com/anomalyco/rune/blob/239ec1d0ba08a6ad06d2f2a7ce4922409301cb37/crates/rune/README.md). An XDG desktop portal enables file pickers. You can also paste absolute paths. Games need compatible graphics drivers, including 32-bit support where required, and an environment that can run the Steam Linux Runtime. The launcher can render in software.
+Use **Browse** to navigate folders and filter filenames in the launcher, or paste absolute paths. **Escape** cancels browsing without losing your edits. Games need compatible graphics drivers, including 32-bit support where required, and an environment that can run the Steam Linux Runtime.
 
 ### Set up Battle.net
 
@@ -35,7 +44,7 @@ The six native shortcuts cover World of Warcraft (Retail, Classic, Classic Era),
 * The default prefix is `$XDG_DATA_HOME/splatter/battlenet` (default `~/.local/share/splatter/battlenet`). It contains data managed by the official client. Treat it as private.
 * To pin GE-Proton, choose a local build directory containing `proton`. The default `GE-Proton` tells UMU to manage the latest build. See the [UMU manual](https://github.com/Open-Wine-Components/umu-launcher/blob/main/docs/umu.1.scd).
 * Launch from a terminal for UMU errors. A successful process start only confirms dispatch. If the official app is already open, check its window or tray. Close it before running the installer again.
-* Optional `make install` copies the release executable, icon and desktop entry under `~/.local` by default. Ensure `~/.local/bin` is on your desktop PATH. Install UMU separately or select an absolute path to `umu-run` for the desktop entry. The Make fallback is local to `make run`.
+* Optional `make install` copies the release executable, artwork, icons and desktop entry under `~/.local` by default. Ensure `~/.local/bin` is on your desktop PATH. Install UMU separately or select an absolute path to `umu-run` for the desktop entry. The Make fallback is local to `make run`.
 
 ## Blizzard API and account considerations
 
@@ -48,11 +57,25 @@ Reviewed December 19, 2026. This is an independent project. Blizzard has not app
 
 ## Development
 
+The package pins Blood 0.0.21. The UI uses `ui.Window`, `ui.Scene` and `ui.View`. Blood’s `image` package decodes the JPEG covers and PNG icons for upload to the renderer. GIO launches processes and opens links in the default browser. Existing settings from the Rust and GTK versions load automatically.
+
 ```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-cargo run --locked -- --snap /tmp/splatter.png --scale 1
+make test
+make build
 ```
 
-Rune supports headless scenes with `--scene library`, `--scene settings`, `--scene voice` and `--scene diablo`. Tests drive Rune controls and run a local stand-in for UMU in temporary directories. They never contact Blizzard or run a game. See [artwork provenance](assets/ARTWORK.md) for the original illustrations.
+The test suite uses Blood’s headless scene backend for input and layout checks. Launch tests use temporary directories and local stand-ins for UMU. They never contact Blizzard or run a game.
+
+Make prepares a Clang wrapper under `target/cc` with the WebGPU SDK headers and runtime library path. The Linux libraries are listed explicitly in `package.blood` because Blood 0.0.21 disallows the UI package’s optional inline assembly for autolinking external dependencies. For direct compiler commands, use
+
+```sh
+make compiler
+export BLOOD_CC="$PWD/target/cc/bin/clang"
+blood check
+blood lint src
+blood run --dev
+```
+
+Run development builds from the project root so they can load `assets/`. The release executable in `target/` also finds the artwork relative to its location. Installed builds use `share/splatter/`. Keep the WebGPU shared library in its build-time location.
+
+See [artwork provenance](assets/ARTWORK.md) for the original illustrations.

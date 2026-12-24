@@ -1,0 +1,12 @@
+#!/bin/sh
+# Build a local compiler prefix so Blood can identify the SDK's system headers.
+set -eu
+cc=target/cc
+mkdir -p "$cc/bin" "$cc/lib"
+install -m755 tools/host-clang "$cc/bin/clang"
+prefix=${WGPU_PREFIX:-"$HOME/.local/wgpu-native"}
+if [ -d "$prefix/include/webgpu" ]; then
+    ln -sfn "$prefix/include" "$cc/include"
+fi
+resource=$("$cc/bin/clang" -print-resource-dir)
+ln -sfn "$resource" "$cc/lib/clang"

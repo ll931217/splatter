@@ -1,0 +1,62 @@
+namespace splatter
+
+// Preserve the previous launcher's settings.json schema.
+@derive(std.Json, Eq)
+priv struct Config {
+    pub prefix: str
+    pub client: Option<str>
+    pub umu: str
+    pub proton: str
+    pub favorites: Vec<str>
+    pub selected: str
+    pub wow_version: str = "Retail"
+}
+
+priv fn xdg(key: str, fallback: str) -> str needs { std.sys.Env } {
+    let base = std.sys.Env.var(key) ?? ""
+    if base.starts_with("/") { return std.path.join(base, "splatter") }
+    let home = std.sys.Env.var("HOME") ?? ""
+    std.path.join(home, "$fallback/splatter")
+}
+
+priv fn defaults() -> Config needs { std.sys.Env } {
+    let data = xdg("XDG_DATA_HOME", ".local/share")
+    let ids: Vec<str> = []
+    for game in catalog() { ids.push(game.id.clone()) }
+    Config {
+        prefix: "$data/battlenet", client: .None, umu: "umu-run", proton: "GE-Proton",
+        favorites: move ids, selected: "WoW"
+    }
+}
+
+priv fn read_config(path: str) -> Option<Config> needs { std.sys.Env, std.sys.Fs } {
+    if !(std.sys.Fs.exists(path) ?? true) { return .Some(defaults()) }
+    let raw = std.sys.Fs.read_text(path) ?? ""
+    let decoded = try std.json.decode<Config>(raw)
+    let .Ok(cfg) = decoded else { return .None }
+    if cfg.wow_version != "Retail" && cfg.wow_version != "Classic" && cfg.wow_version != "Era" {
+        return .None
+    }
+    .Some(cfg)
+}
+
+priv fn save(path: str, cfg: Config) -> bool needs { std.sys.Fs } {
+    let dir = std.path.parent(path) ?? ""
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.write_text(path, std.json.encode(cfg))?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+priv fn toggle_favorite(mut cfg: Config, id: str) {
+    if !cfg.favorites.contains(id) {
+        cfg.favorites.push(id.clone())
+        return
+    }
+    let kept: Vec<str> = []
+    for pinned in cfg.favorites {
+        if pinned != id { kept.push(pinned.clone()) }
+    }
+    cfg.favorites = move kept
+}

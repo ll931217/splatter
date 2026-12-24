@@ -1,0 +1,121 @@
+namespace splatter
+
+// The six covers share a 624 x 414 aspect ratio. Clip overflow instead of
+// stretching the paintings as the window changes size.
+priv fn cover(s: State, mut v: ui.View<Action>, index: u64, w: f32, h: f32, pin: bool = false) {
+    if index >= s.art.len() { return }
+    let width = std.num.max(w, h * 624.0 / 414.0)
+    v.image("art", ui.Size { w: width, h: width * 414.0 / 624.0 }, if pin { s.art[index].pin } else { s.art[index].full })
+}
+
+priv fn shade(mut v: ui.View<Action>, key: str, from: f32, to: f32, vertical: bool) {
+    let gradient = ui.Gradient { from: rgb(BG).with_alpha(from), to: rgb(BG).with_alpha(to), vertical: vertical }
+    let style = v.style(ui.Style { gradient: .Some(gradient) })
+    v.rect(key, ui.Box { h: .Fill, style: style })
+}
+
+priv fn tile(s: State, mut v: ui.View<Action>, i: u64, w: f32, h: f32, compact: bool) {
+    let game = s.games[i]
+    let crop = v.style(ui.Style { radius: 7.0, clip_children: true, bg: .Some(rgb(SURFACE)), hover_opacity: .Some(0.82) })
+    v.stack(game.id, ui.Box { w: .Fixed(w), h: .Fixed(h), style: crop, align: .Center, justify: .Center }) { mut v =>
+        cover(s, mut v, i, w, h)
+        if compact {
+            shade(mut v, "fade", 0.0, 0.88, true)
+            v.col("caption", ui.Box { h: .Fill, justify: .End, pad: ui.Insets.all(9.0) }) { mut v =>
+                label(mut v, "name", game.name, if w < 130.0 { 12.0 } else { 13.0 })
+            }
+        }
+    }
+    v.on_click(.Select(i))
+}
+
+priv fn library(s: State, mut v: ui.View<Action>, w: f32, h: f32) {
+    let width = (w - 86.0) / 3.0
+    let height = std.num.max(70.0, (h - 208.0) / 2.0)
+    v.col("library", ui.Box { w: .Fixed(w), gap: 16.0, pad: ui.Insets.all(28.0) }) { mut v =>
+        v.row("heading", ui.Box { align: .Center, h: .Fixed(32.0) }) { mut v =>
+            label(mut v, "title", "All Games", 24.0, WHITE, ui.FACE_BOLD)
+            v.space()
+            label(mut v, "help", "Star a game to pin it above", 14.0, MUTED)
+        }
+        for row in 0..2 {
+            v.row_ix(row, ui.Box { gap: 15.0 }) { mut v =>
+                for col in 0..3 {
+                    let i = row * 3 + col
+                    let card = fill(mut v, 0x191f2b)
+                    v.col_ix(col, ui.Box { w: .Fixed(width), style: card }) { mut v =>
+                        tile(s, mut v, i, width, height, false)
+                        v.row("foot", ui.Box { h: .Fixed(44.0), align: .Center }) { mut v =>
+                            button(mut v, "name", s.games[i].name, .Select(i), 0, .Fill)
+                            star(s, mut v, i)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn detail(s: State, mut v: ui.View<Action>, w: f32, h: f32) {
+    let game = s.games[s.selected]
+    let small = h < 580.0
+    let more: f32 = if small { 148.0 } else { 188.0 }
+    let hero_h = h - more
+    let margin: f32 = if w < 800.0 { 24.0 } else { 38.0 }
+    let width = (w - 2.0 * margin - 48.0) / 5.0
+    v.col("game", ui.Box { w: .Fixed(w), h: .Fill }) { mut v =>
+        let crop = v.style(ui.Style { clip_children: true })
+        v.stack("hero", ui.Box { h: .Fixed(hero_h), style: crop, align: .Center, justify: .Center }) { mut v =>
+            cover(s, mut v, s.selected, w, hero_h)
+            v.row("tint", ui.Box { h: .Fill }) { mut v =>
+                v.stack("edge", ui.Box { w: .Fixed(w * 0.65), h: .Fill }) { mut v =>
+                    shade(mut v, "left", 1.0, 0.0, false)
+                    shade(mut v, "shadow", 0.84, 0.0, false)
+                }
+            }
+            v.col("fade", ui.Box { h: .Fill, pad: ui.Insets { top: hero_h * 0.45 } }) { mut v =>
+                shade(mut v, "bottom", 0.0, 1.0, true)
+            }
+            let inset: f32 = if small { 14.0 } else { 30.0 }
+            v.col("info", ui.Box { h: .Fill, pad: ui.Insets.xy(margin, inset), gap: 6.0 }) { mut v =>
+                v.row("genre", ui.Box { w: .Hug, align: .Center, gap: 4.0 }) { mut v =>
+                    label(mut v, "type", std.text.upper(game.genre), 12.0, ACCENT, ui.FACE_BOLD)
+                    star(s, mut v, s.selected)
+                }
+                let title = if game.id == "WoW" { "World of\nWarcraft" } else if game.id == "Hero" { "Heroes of\nthe Storm" } else { game.name.clone() }
+                label(mut v, "title", title, if small { 39.0 } else { 49.0 }, WHITE, ui.FACE_BOLD)
+                v.row("links", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+                    link(mut v, "Game site", game.site)
+                    link(mut v, "Forums", game.forum)
+                }
+                v.space()
+                if s.ready && game.id == "WoW" {
+                    v.row("versions", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+                        for version in ["Retail", "Classic", "Era"] {
+                            let name = if version == "Era" { "Classic Era" } else { version.clone() }
+                            button(mut v, version, name, .Version(version.clone()), if version == s.cfg.wow_version { BLUE } else { SURFACE })
+                        }
+                    }
+                }
+                v.row("controls", ui.Box { gap: 9.0, h: .Fixed(54.0) }) { mut v =>
+                    let primary = control(mut v, BLUE)
+                    v.row("play", ui.Box { w: .Fixed(230.0), h: .Fill, align: .Center, justify: .Center, gap: 10.0, style: primary }) { mut v =>
+                        icon(s, mut v, if s.ready { "play" } else { "download" }, 20.0)
+                        label(mut v, "title", if s.ready { "Play" } else { "Set up Battle.net" }, 17.0, WHITE, ui.FACE_BOLD)
+                    }
+                    v.on_click(.Play)
+                    icon_button(s, mut v, "settings", "settings", "", .Settings, SURFACE, 54.0)
+                }
+                label(mut v, "runtime", "UMU   •   GE-Proton", 12.0, MUTED, ui.FACE_REGULAR)
+            }
+        }
+        v.col("more", ui.Box { gap: 12.0, h: .Fixed(more), pad: ui.Insets.xy(margin, 0.0) }) { mut v =>
+            label(mut v, "heading", "More games", 18.0)
+            v.row("cards", ui.Box { gap: 12.0 }) { mut v =>
+                for i in 0..s.games.len() {
+                    if i != s.selected { tile(s, mut v, i, width, more - 62.0, true) }
+                }
+            }
+        }
+    }
+}

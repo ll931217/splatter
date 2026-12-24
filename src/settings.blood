@@ -1,0 +1,94 @@
+namespace splatter
+
+priv const FIELDS: [str; 5] = ["Wine prefix", "Battle.net executable", "UMU launcher", "GE-Proton", "Installer (optional)"]
+
+priv const HINTS: [str; 5] = ["Dedicated Wine prefix", "Auto-detect in this prefix", "umu-run", "GE-Proton", "Battle.net-Setup.exe for a new installation"]
+
+priv fn field_style(mut v: ui.View<Action>) -> ui.FieldSpec {
+    let style = v.style(ui.Style {
+        font: ui.Font.sized(14.0, ui.FACE_REGULAR), color: .Some(rgb(WHITE)),
+        bg: .Some(rgb(0x0d121b)), border_w: 1.0, border: .Some(rgb(0x364458)),
+        hover_border: .Some(rgb(ACCENT)), radius: 5.0, pad: ui.Insets.xy(10.0, 4.0)
+    })
+    ui.FieldSpec { style: style, h: .Fixed(38.0) }
+}
+
+priv fn preferences(s: State, mut v: ui.View<Action>) {
+    v.col("settings", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.xy(28.0, 22.0) }) { mut v =>
+        v.row("head", ui.Box { align: .Center }) { mut v =>
+            label(mut v, "title", "Launcher settings", 24.0, WHITE, ui.FACE_BOLD)
+            v.space()
+            button(mut v, "close", "×", .Home)
+        }
+        label(mut v, "warning", "Use a dedicated prefix and trusted installers. Linux compatibility is unofficial.", 14.0, MUTED)
+        v.row("links", ui.Box { gap: 10.0 }) { mut v =>
+            link(mut v, "Get UMU", "https://github.com/Open-Wine-Components/umu-launcher/releases")
+            link(mut v, "Get Battle.net for Windows", "https://download.battle.net/en-us/desktop")
+            link(mut v, "Blizzard EULA", "https://www.blizzard.com/en-us/legal/08b946df-660a-40e4-a072-1fbde65173b1/blizzard-end-user-license-agreement")
+        }
+        let spec = field_style(mut v)
+        let style = ink(mut v, 14.0)
+        for i in 0..s.fields.len() {
+            v.row_ix(i, ui.Box { align: .Center, gap: 10.0 }) { mut v =>
+                v.text_box("label", FIELDS[i], .Fixed(166.0), .Hug, style)
+                v.field("input", HINTS[i], s.fields[i], spec) { move value => Action.Edit(i, move value) }
+                button(mut v, "browse", "Browse…", .Browse(i), SURFACE)
+            }
+        }
+        label(mut v, "hint", "Use umu-run to search PATH and GE-Proton for automatic downloads. Leave the executable blank for auto-detection.", 13.0, MUTED)
+        v.row("actions", ui.Box { gap: 10.0 }) { mut v =>
+            button(mut v, "install", "Save & run installer", .Install, SURFACE)
+            v.space()
+            button(mut v, "reset", "Reset fields", .Reset, SURFACE)
+            button(mut v, "save", "Save settings", .Save, BLUE)
+        }
+    }
+}
+
+priv fn picker_view(p: Picker, mut v: ui.View<Action>) {
+    let limit: u64 = 8
+    let query = std.text.lower(p.filter)
+    let parent = std.path.parent(p.dir) ?? "/"
+    v.col("picker", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.xy(28.0, 18.0) }) { mut v =>
+        v.row("title", ui.Box { align: .Center, gap: 10.0 }) { mut v =>
+            label(mut v, "heading", FIELDS[p.field], 20.0)
+            v.space()
+            button(mut v, "cancel", "Cancel", .Cancel, SURFACE)
+            if folder_field(p.field) { button(mut v, "use", "Use this folder", .Choose(p.field, p.dir.clone()), BLUE) }
+        }
+        v.row("location", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+            button(mut v, "up", "Up", .Visit(p.field, parent.clone()), SURFACE)
+            let path_style = ink(mut v, 14.0, MUTED)
+            v.text_box("dir", p.dir, .Fill, .Fixed(32.0), path_style)
+            label(mut v, "filter", "Filter", 14.0)
+            let spec = field_style(mut v)
+            v.field("search", "Filter", p.filter, ui.FieldSpec { w: .Fixed(240.0), ..spec }) { move value => Action.Filter(move value) }
+        }
+        let n: u64 = 0
+        for folder in [true, false] {
+            let count = if folder { p.folders.len() } else { p.files.len() }
+            for i in 0..count {
+                let name = if folder { p.folders[i].clone() } else { p.files[i].clone() }
+                if !query.is_empty() && !std.text.lower(name).contains(query) { continue }
+                n += 1
+                if n <= p.offset || n > p.offset + limit { continue }
+                let path = std.path.join(p.dir, name)
+                let item = if folder { Action.Visit(p.field, path.clone()) } else { Action.Choose(p.field, path.clone()) }
+                let style = control(mut v, PANEL)
+                v.row(path, ui.Box { h: .Fixed(34.0), align: .Center, gap: 14.0, style: style, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+                    label(mut v, "kind", if folder { "Folder" } else { "File" }, 12.0, if folder { ACCENT } else { MUTED })
+                    label(mut v, "name", name, 14.0)
+                }
+                v.on_click(move item)
+            }
+        }
+        if n == 0 { label(mut v, "empty", "No matches in this folder.", 14.0, MUTED) }
+        v.space()
+        v.row("pager", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            label(mut v, "count", if n == 1 { "1 item" } else { "$n items" }, 14.0, MUTED)
+            v.space()
+            if p.offset >= limit { button(mut v, "prev", "Previous", .Offset(p.offset - limit), SURFACE) }
+            if n > p.offset + limit { button(mut v, "next", "Next", .Offset(p.offset + limit), SURFACE) }
+        }
+    }
+}

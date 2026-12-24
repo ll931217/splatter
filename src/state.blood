@@ -1,0 +1,207 @@
+namespace splatter
+
+@derive(Copy, Eq)
+priv enum Page { Game, Library, Settings, Picker }
+
+priv enum Action {
+    Home, Library, Settings, ToggleSocial, Guide(u64), Select(u64), Pin(u64),
+    Version(str), Open(str), Browse(u64), Reset, Save, Install, Play, Client, Dismiss,
+    Edit(u64, str), Poll, Visit(u64, str), Choose(u64, str), Cancel, Filter(str), Offset(u64)
+}
+
+@derive(Copy)
+priv struct Child { pub handle: u64, pub installing: bool }
+
+@derive(Copy)
+priv struct Artwork { pub full: ui.ImageId, pub pin: ui.ImageId }
+
+priv struct State {
+    pub cfg: Config
+    pub config_path: str
+    pub writable: bool
+    pub picker: Picker = Picker { field: 0, dir: "" }
+    pub art: Vec<Artwork> = []
+    pub icons: Map<str, ui.ImageId> = Map.new()
+    pub games: Vec<Game>
+    pub selected: u64
+    pub ready: bool
+    pub page: Page = .Game
+    pub social: bool = true
+    pub guide: Option<u64> = .None
+    pub fields: Vec<str> = []
+    pub running: Vec<Child> = []
+    pub notice: str = ""
+}
+
+priv fn fields(cfg: Config) -> Vec<str> {
+    [cfg.prefix.clone(), cfg.client.clone() ?? "", cfg.umu.clone(), cfg.proton.clone(), ""]
+}
+
+priv fn ready(cfg: Config) -> bool needs { std.sys.Env, std.sys.Fs } {
+    !runner(cfg).is_empty() && !client(cfg).is_empty() && validate(cfg).is_empty()
+}
+
+priv fn load(path: str) -> State needs { std.sys.Env, std.sys.Fs } {
+    let loaded = read_config(path)
+    let writable = loaded.is_some()
+    let cfg = loaded.unwrap_or(defaults())
+    let games = catalog()
+    let selected: u64 = 0
+    for i in 0..games.len() {
+        if games[i].id == cfg.selected { selected = i }
+    }
+    let usable = ready(cfg)
+    State {
+        cfg: move cfg, config_path: path.clone(), writable: writable, games: move games,
+        selected: selected, ready: usable,
+        notice: if writable { "" } else { "Settings could not be read. Save settings to replace the file." }
+    }
+}
+
+priv fn persist(mut s: State) needs { std.sys.Fs } {
+    if s.writable && !save(s.config_path, s.cfg) { s.notice = "Could not save your library." }
+}
+
+priv fn settings(mut s: State) {
+    s.page = .Settings
+    s.fields = fields(s.cfg)
+}
+
+priv fn apply(mut s: State) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let next = s.cfg.clone()
+    next.prefix = s.fields[0].trim()
+    let path = s.fields[1].trim()
+    next.client = if path.is_empty() { .None } else { .Some(path) }
+    next.umu = s.fields[2].trim()
+    next.proton = s.fields[3].trim()
+    s.notice = validate(next)
+    if !s.notice.is_empty() { return false }
+    if !save(s.config_path, next) {
+        s.notice = "Could not save settings."
+        return false
+    }
+    s.writable = true
+    s.cfg = move next
+    s.ready = ready(s.cfg)
+    true
+}
+
+priv fn launch_target(mut s: State, target: Target) needs { std.sys.Fs, std.sys.Env, Gio } {
+    for child in s.running {
+        if child.installing || target is .Installer(_) {
+            s.notice = "Close the running Battle.net session before installing or launching again."
+            return
+        }
+    }
+    match plan(s.cfg, s.games, target) {
+        .Err(problem) => {
+            if s.page != .Settings { settings(mut s) }
+            s.notice = problem.clone()
+        }
+        .Ok(task) => {
+            let p = spawn(s.cfg, task)
+            if p == 0 {
+                s.notice = "Could not start UMU. Check the prefix and launcher paths."
+                return
+            }
+            s.running.push(Child { handle: p, installing: task.installing })
+            s.notice = match target {
+                .Installer(_) => "Finish installation in the official Battle.net window."
+                .Client => "Use the Battle.net window for sign-in and social features."
+                .Game(i) => "Sent ${s.games[i].name} to Battle.net. Check the official window for updates or sign-in."
+            }
+        }
+    }
+}
+
+priv fn reap(mut s: State) -> bool needs { Gio, std.sys.Fs, std.sys.Env } {
+    let changed = false
+    let i: u64 = 0
+    while i < s.running.len() {
+        let handle = s.running[i].handle
+        let status = Gio.get(handle, c"exit")
+        if status == 0 {
+            i += 1
+            continue
+        }
+        if status == 2 { s.notice = "UMU failed. Check launcher settings and the terminal output." }
+        Gio.unref(handle)
+        let last = s.running.pop() ?? Child { handle: 0, installing: false }
+        if i < s.running.len() { s.running[i] = last }
+        changed = true
+    }
+    if changed { s.ready = ready(s.cfg) }
+    changed
+}
+
+priv fn update(mut s: State, action: Action) needs { Gio, std.sys.Fs, std.sys.Env } {
+    if !(action is .Poll) { s.notice = "" }
+    match action {
+        .Home => s.page = .Game
+        .Settings => settings(mut s)
+        .Library => s.page = .Library
+        .Dismiss => {}
+        .ToggleSocial => s.social = !s.social
+        .Guide(i) => s.guide = if s.guide == .Some(i) { .None } else { .Some(i) }
+        .Select(i) => {
+            s.page = .Game
+            s.selected = i
+            s.cfg.selected = s.games[i].id.clone()
+            persist(mut s)
+        }
+        .Pin(i) => {
+            let id = s.games[i].id.clone()
+            toggle_favorite(mut s.cfg, id)
+            persist(mut s)
+        }
+        .Version(version) => {
+            s.cfg.wow_version = version.clone()
+            persist(mut s)
+        }
+        .Reset => s.fields = fields(defaults())
+        .Save => {
+            if apply(mut s) {
+                s.page = .Game
+                s.notice = if runner(s.cfg).is_empty() { "Saved. Install UMU or select umu-run." }
+                    else if !s.ready { "Saved. Install Battle.net or locate its executable." }
+                    else { "Launcher settings saved." }
+            }
+        }
+        .Install => {
+            let path = s.fields[4].trim()
+            if path.is_empty() { s.notice = "Choose Blizzard’s Windows installer first." }
+            else if apply(mut s) { launch_target(mut s, .Installer(path)) }
+        }
+        .Client => launch_target(mut s, .Client)
+        .Play => {
+            let i = s.selected
+            if s.ready { launch_target(mut s, .Game(i)) } else { settings(mut s) }
+        }
+        .Poll => {
+            while Gio.iterate(0, 0) != 0 {}
+            let _ = reap(mut s)
+        }
+        .Open(url) => {
+            provide { std.mem.Arena } {
+                if Gio.open_url(std.ffi.CStr.from_str(url) ?? c"", 0, 0) == 0 {
+                    s.notice = "Could not open your browser."
+                }
+            }
+        }
+        .Edit(i, text) => s.fields[i] = text.clone()
+        .Browse(i) => browse(mut s, i)
+        .Visit(i, path) => visit(mut s, i, path)
+        .Choose(i, path) => {
+            s.fields[i] = path.clone()
+            s.page = .Settings
+        }
+        .Cancel => {
+            s.page = .Settings
+        }
+        .Filter(text) => {
+            s.picker.filter = text.clone()
+            s.picker.offset = 0
+        }
+        .Offset(n) => s.picker.offset = n
+    }
+}

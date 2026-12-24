@@ -1,0 +1,45 @@
+namespace splatter
+
+priv fn paragraph(mut v: ui.View<Action>, key: str, text: str) {
+    let style = ink(mut v, 14.0, MUTED, ui.FACE_REGULAR)
+    v.text_box(key, text, .Fill, .Hug, style)
+}
+
+priv fn social(s: State, mut v: ui.View<Action>, side: f32) {
+    let names = ["Friends & presence", "Chats & groups", "Voice chat"]
+    let icons = ["people", "chat", "headset"]
+    let tips = [
+        "Add a BattleTag, accept requests or invite friends in the Battle.net friends list. Select your avatar to change your status.",
+        "Select a friend to send a message. Open the social window in Battle.net to create a group or manage conversations.",
+        "Open a chat or group in Battle.net and select the voice control. Choose audio devices in Battle.net settings and check Linux microphone routing."
+    ]
+    let panel = fill(mut v, PANEL)
+    let gap: f32 = if v.height() < 740.0 { 7.0 } else { 13.0 }
+    v.col("social", ui.Box { w: .Fixed(side), h: .Fill, gap: gap, style: panel, pad: ui.Insets.xy(18.0, 14.0) }) { mut v =>
+        v.row("header", ui.Box { align: .Center, gap: 9.0 }) { mut v =>
+            icon(s, mut v, "people", 19.0)
+            label(mut v, "title", "Social", 18.0)
+            v.space()
+            button(mut v, "close", "×", .ToggleSocial)
+        }
+        let line = fill(mut v, SURFACE)
+        v.rect("line", ui.Box { h: .Fixed(1.0), style: line })
+        label(mut v, "heading", "Connect with friends", 16.0)
+        paragraph(mut v, "help", "Sign in through the official Battle.net app to use social features.")
+        button(mut v, "open", "Open Battle.net  ↗", .Client, SURFACE, .Fill)
+        for i in 0..3 {
+            let active = s.guide == .Some(i)
+            let bg = control(mut v, if active { SURFACE } else { 0 })
+            v.row_ix(i, ui.Box { h: .Fixed(38.0), align: .Center, gap: 9.0, pad: ui.Insets.xy(9.0, 0.0), style: bg }) { mut v =>
+                icon(s, mut v, icons[i], 19.0)
+                label(mut v, "name", names[i], 14.0, 0xc4cddd)
+                v.space()
+                label(mut v, "expand", if active { "−" } else { "+" }, 16.0, MUTED)
+            }
+            v.on_click(.Guide(i))
+            if active { paragraph(mut v, "tip", tips[i]) }
+        }
+        v.space()
+        link(mut v, "Battle.net Support", "https://support.battle.net/")
+    }
+}

@@ -1,0 +1,24 @@
+namespace splatter
+
+test "read Rust settings and preserve selections" {
+    provide { std.sys.Host } {
+        let cfg = defaults()
+        let old = r#"{"prefix":"/tmp/wine","client":null,"umu":"umu-run","proton":"GE-Proton","favorites":["WoW","Fen"],"selected":"Fen","wow_version":"Classic"}"#
+        let parsed = std.json.decode<Config>(old) ?? cfg.clone()
+        assert parsed.selected == "Fen"
+        assert parsed.client.is_none()
+        assert parsed.wow_version == "Classic"
+        toggle_favorite(mut parsed, "Fen")
+        assert !parsed.favorites.contains("Fen")
+        toggle_favorite(mut parsed, "Fen")
+        assert parsed.favorites.len() == 2
+        assert (std.json.decode<Config>(std.json.encode(parsed)) ?? cfg.clone()) == parsed
+    }
+}
+
+test "settings created before a WoW version was chosen default to Retail" {
+    let old = r#"{"prefix":"/tmp/wine","client":"/tmp/Battle.net.exe","umu":"umu-run","proton":"GE-Proton","favorites":[],"selected":"WoW"}"#
+    let parsed = std.json.decode<Config>(old)?
+    assert parsed.wow_version == "Retail"
+    assert parsed.client == .Some("/tmp/Battle.net.exe")
+}

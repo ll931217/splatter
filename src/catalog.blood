@@ -1,0 +1,27 @@
+namespace splatter
+
+priv struct Game {
+    pub id: str
+    pub name: str
+    pub genre: str
+    pub art: str
+    pub site: str
+    pub forum: str
+}
+
+priv fn catalog() -> Vec<Game> {
+    [
+        Game { id: "WoW", name: "World of Warcraft", genre: "MMORPG", art: "wow",
+            site: "https://worldofwarcraft.blizzard.com/", forum: "https://us.forums.blizzard.com/en/wow/" },
+        Game { id: "Fen", name: "Diablo IV", genre: "Action RPG", art: "diablo",
+            site: "https://diablo4.blizzard.com/", forum: "https://us.forums.blizzard.com/en/d4/" },
+        Game { id: "Pro", name: "Overwatch", genre: "Team-based shooter", art: "overwatch",
+            site: "https://overwatch.blizzard.com/", forum: "https://us.forums.blizzard.com/en/overwatch/" },
+        Game { id: "WTCG", name: "Hearthstone", genre: "Strategy card game", art: "hearthstone",
+            site: "https://hearthstone.blizzard.com/", forum: "https://us.forums.blizzard.com/en/hearthstone/" },
+        Game { id: "S2", name: "StarCraft II", genre: "Real-time strategy", art: "starcraft",
+            site: "https://starcraft2.blizzard.com/", forum: "https://us.forums.blizzard.com/en/sc2/" },
+        Game { id: "Hero", name: "Heroes of the Storm", genre: "Team-based strategy", art: "heroes",
+            site: "https://heroesofthestorm.blizzard.com/", forum: "https://us.forums.blizzard.com/en/heroes/" },
+    ]
+}

@@ -1,0 +1,45 @@
+namespace splatter
+
+// GLib copies argv and environment before returning. Each live process owns one reference.
+priv extern service Gio {
+    fn open_url(uri: std.ffi.CStr, context: u64, err: u64) -> i32 = "g_app_info_launch_default_for_uri"
+    fn launcher(flags: u32) -> u64 = "g_subprocess_launcher_new"
+    fn set_env(l: u64, key: std.ffi.CStr, value: std.ffi.CStr, overwrite: i32) = "g_subprocess_launcher_setenv"
+    fn cwd(l: u64, path: std.ffi.CStr) = "g_subprocess_launcher_set_cwd"
+    fn spawn(l: u64, @ptr args: [u64], error: u64) -> u64 = "g_subprocess_launcher_spawnv"
+    fn wait_async(p: u64, cancel: u64, cb: std.ffi.CFn<fn(u64, u64, u64)>, data: u64) = "g_subprocess_wait_async"
+    fn finish(p: u64, result: u64, err: u64) -> i32 = "g_subprocess_wait_finish"
+    fn success(p: u64) -> i32 = "g_subprocess_get_successful"
+    fn unref(p: u64) = "g_object_unref"
+    fn get(p: u64, key: std.ffi.CStr) -> u64 = "g_object_get_data"
+    fn set(p: u64, key: std.ffi.CStr, value: u64) = "g_object_set_data"
+    fn iterate(context: u64, block: i32) -> i32 = "g_main_context_iteration"
+    @c_symbol("splatter_finished") fn completed() -> std.ffi.CFn<fn(u64, u64, u64)>
+}
+
+@c_fn("splatter_finished")
+pub fn finished(p: u64, result: u64, _data: u64) needs { Gio } {
+    let ok = Gio.finish(p, result, 0) != 0 && Gio.success(p) != 0
+    Gio.set(p, c"exit", if ok { 1 } else { 2 })
+}
+
+priv fn spawn(cfg: Config, launch: Launch) -> u64 needs { Gio, std.sys.Fs } {
+    provide { std.mem.Arena } {
+        try {
+            std.sys.Fs.make_dir_all(cfg.prefix)?
+            let l = Gio.launcher(0)
+            defer Gio.unref(l)
+            Gio.cwd(l, std.ffi.CStr.from_str(launch.cwd)?)
+            Gio.set_env(l, c"WINEPREFIX", std.ffi.CStr.from_str(cfg.prefix)?, 1)
+            Gio.set_env(l, c"PROTONPATH", std.ffi.CStr.from_str(cfg.proton)?, 1)
+            Gio.set_env(l, c"GAMEID", c"umu-default", 1)
+            Gio.set_env(l, c"PROTON_VERB", c"waitforexitandrun", 1)
+            let args: Vec<u64> = []
+            for a in launch.argv { args.push(std.ffi.CStr.from_str(a)?.as_ptr()) }
+            args.push(0)
+            let p = Gio.spawn(l, args, 0)
+            if p != 0 { Gio.wait_async(p, 0, Gio.completed(), 0) }
+            p
+        } catch { std.Malformed { .. } => 0, std.sys.IoError { .. } => 0 }
+    }
+}

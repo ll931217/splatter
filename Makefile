@@ -8,7 +8,7 @@ BLOOD_CC ?= $(CURDIR)/target/cc/bin/clang
 export BLOOD_CC
 
 .DEFAULT_GOAL := build
-.PHONY: wgpu compiler build test run install
+.PHONY: wgpu compiler build test run install install-umu
 
 wgpu:
 	tools/install-wgpu
@@ -29,6 +29,9 @@ $(UMU_DIR)/umu-run:
 	curl --fail --location --proto '=https' "$(UMU_URL)" -o "$(UMU_DIR)/umu.tar"
 	echo "$(UMU_SHA256)  $(UMU_DIR)/umu.tar" | sha256sum --check -
 	tar -xf "$(UMU_DIR)/umu.tar" -C "$(UMU_DIR)" --strip-components=1 umu/umu-run
+
+install-umu: $(UMU_DIR)/umu-run
+	install -Dm755 "$<" "$(DESTDIR)$(PREFIX)/bin/umu-run"
 
 run: build
 	@if command -v umu-run >/dev/null; then \

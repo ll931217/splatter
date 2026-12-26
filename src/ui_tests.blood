@@ -61,3 +61,35 @@ test "Blood file browser preserves draft fields and selects files or folders" {
         assert s.cfg.umu == "umu-run"
     }
 }
+
+test "compact WoW controls fit above the game strip with a notice" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let s = load(tmp.join("settings.json")?)
+        s.ready = true
+        s.notice = "UMU failed. Check launcher settings and the terminal output."
+        for height in [680.0f32, 776.0, 850.0, 852.0] {
+            let scene = ui.Scene.new<Action>(960.0, height)
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+            let game = ui.key("root").child("body").child("game")
+            let info = game.child("hero").child("info")
+            let .Some(runtime) = scene.rect_of(info.child("runtime")) else { assert false; return }
+            let .Some(strip) = scene.rect_of(game.child("more")) else { assert false; return }
+            assert runtime.y + runtime.h <= strip.y
+            assert scene.rect_of(info.child("versions").child("Era")).is_some()
+        }
+    }
+}
+
+test "cover treatment preserves alpha and the original pixel count" {
+    let pixels: Vec<u8> = [180, 125, 17, 255, 220, 210, 235, 128]
+    monochrome(mut pixels)
+    assert pixels[0] == pixels[1] && pixels[1] == pixels[2]
+    halftone(mut pixels, 2)
+    assert pixels.len() == 8
+    assert pixels[3] == 255 && pixels[7] == 128
+    assert pixels[0] == 10 && pixels[4] > pixels[0]
+}

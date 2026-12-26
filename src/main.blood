@@ -16,14 +16,17 @@ priv fn load_icon(mut window: ui.Window, path: str) -> ui.ImageId needs { ui.Win
 }
 
 priv fn artwork(mut window: ui.Window, path: str) -> Artwork needs { ui.WindowHost, std.sys.Fs } {
-    let missing = Artwork { full: ui.ImageId.none(), pin: ui.ImageId.none() }
+    let missing = Artwork { print: ui.ImageId.none(), full: ui.ImageId.none(), pin: ui.ImageId.none() }
     let .Ok(bytes) = try std.sys.Fs.read(path) else { return missing }
     let .Ok(pic) = try image.jpeg_decode(bytes, image.Caps.default(), 8) else { return missing }
+    monochrome(mut pic.pixels)
     let full = window.upload_image(pic.pixels, pic.w.to_u64(), pic.h.to_u64())
     let pin = if (try image.resize(pic, 60, 40)) is .Ok(small) {
         window.upload_image(small.pixels, 60, 40)
     } else { full }
-    Artwork { full: full, pin: pin }
+    halftone(mut pic.pixels, pic.w.to_u64())
+    let print = window.upload_image(pic.pixels, pic.w.to_u64(), pic.h.to_u64())
+    Artwork { print: print, full: full, pin: pin }
 }
 
 pub fn main() -> u8 {
@@ -37,15 +40,17 @@ pub fn main() -> u8 {
         let _ = window.set_min_size(960.0, 680.0)
         let s = load(std.path.join(xdg("XDG_CONFIG_HOME", ".config"), "settings.json"))
         let root = assets()
+        typefaces(mut window, root)
         for game in s.games {
             let id = artwork(mut window, "$root/games/${game.art}.jpg")
             if id.full.is_none() { std.sys.Stdio.eprintln("Could not load artwork for ${game.name}.") }
             s.art.push(id)
         }
-        for name in ["logo", "gamepad", "grid", "settings", "people", "chat", "headset", "download", "star", "empty", "play"] {
+        for name in ["logo", "settings", "people", "chat", "headset", "download", "star", "empty", "play"] {
             s.icons.insert(name.clone(), load_icon(mut window, "$root/icons/$name.png"))
         }
         let scene = ui.Scene.new<Action>(1280.0, 800.0)
+        scene.prefer(motion_preference())
         window.run_with(mut scene, mut s, 250, draw) { mut state, move action, move cmds =>
             let schedule = state.running.is_empty() || action is .Poll
             update(mut state, action)

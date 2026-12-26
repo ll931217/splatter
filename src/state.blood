@@ -13,7 +13,7 @@ priv enum Action {
 priv struct Child { pub handle: u64, pub installing: bool }
 
 @derive(Copy)
-priv struct Artwork { pub full: ui.ImageId, pub pin: ui.ImageId }
+priv struct Artwork { pub print: ui.ImageId, pub full: ui.ImageId, pub pin: ui.ImageId }
 
 priv struct State {
     pub cfg: Config

@@ -2,6 +2,12 @@ namespace splatter
 
 // GLib copies argv and environment before returning. Each live process owns one reference.
 priv extern service Gio {
+    fn schemas() -> u64 = "g_settings_schema_source_get_default"
+    fn lookup_schema(source: u64, id: std.ffi.CStr, recurse: i32) -> u64 = "g_settings_schema_source_lookup"
+    fn has_key(schema: u64, key: std.ffi.CStr) -> i32 = "g_settings_schema_has_key"
+    fn drop_schema(schema: u64) = "g_settings_schema_unref"
+    fn preferences(schema: u64, backend: u64, path: u64) -> u64 = "g_settings_new_full"
+    fn enabled(settings: u64, key: std.ffi.CStr) -> i32 = "g_settings_get_boolean"
     fn open_url(uri: std.ffi.CStr, context: u64, err: u64) -> i32 = "g_app_info_launch_default_for_uri"
     fn launcher(flags: u32) -> u64 = "g_subprocess_launcher_new"
     fn set_env(l: u64, key: std.ffi.CStr, value: std.ffi.CStr, overwrite: i32) = "g_subprocess_launcher_setenv"

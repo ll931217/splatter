@@ -45,3 +45,5 @@ install: build
 	install -m644 assets/icon.svg "$(DESTDIR)$(PREFIX)/share/splatter/"
 	install -m644 assets/games/*.jpg "$(DESTDIR)$(PREFIX)/share/splatter/games/"
 	install -m644 assets/icons/*.png "$(DESTDIR)$(PREFIX)/share/splatter/icons/"
+	install -d "$(DESTDIR)$(PREFIX)/share/splatter/fonts"
+	install -m644 assets/fonts/*.ttf assets/fonts/*-OFL.txt "$(DESTDIR)$(PREFIX)/share/splatter/fonts/"

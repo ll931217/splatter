@@ -1,12 +1,14 @@
 namespace splatter
 
-priv const BG: u32 = 0x10151e
-priv const PANEL: u32 = 0x151b26
-priv const SURFACE: u32 = 0x283346
-priv const WHITE: u32 = 0xf6f8ff
-priv const MUTED: u32 = 0xa1b1c9
-priv const ACCENT: u32 = 0x4ebaff
-priv const BLUE: u32 = 0x0775dc
+priv const BG: u32 = 0x0a0a0a
+priv const PANEL: u32 = 0x111111
+priv const RULE: u32 = 0x303030
+priv const WHITE: u32 = 0xffffff
+priv const MUTED: u32 = 0xababab
+priv const INK: u32 = 0xdc1f3a
+priv const STAMP: u32 = 0xff3951
+priv const OUTLINE: u32 = 0x515151
+priv const HEADER: f32 = 144.0
 
 priv fn rgb(value: u32) -> ui.Color { ui.Color.from_rgb(value, 1.0) }
 
@@ -14,11 +16,16 @@ priv fn fill(mut v: ui.View<Action>, value: u32) -> ui.StyleId {
     v.style(ui.Style { bg: .Some(rgb(value)) })
 }
 
-priv fn ink(mut v: ui.View<Action>, size: f32, color: u32 = WHITE, face: u8 = ui.FACE_SEMIBOLD) -> ui.StyleId {
+priv fn rule(mut v: ui.View<Action>, key: str) {
+    let style = fill(mut v, RULE)
+    v.rect(key, ui.Box { h: .Fixed(1.0), style: style })
+}
+
+priv fn ink(mut v: ui.View<Action>, size: f32, color: u32 = WHITE, face: u8 = BOLD) -> ui.StyleId {
     v.style(ui.Style { color: .Some(rgb(color)), font: ui.Font.sized(size, face) })
 }
 
-priv fn label(mut v: ui.View<Action>, key: str, text: str, size: f32, color: u32 = WHITE, face: u8 = ui.FACE_SEMIBOLD) {
+priv fn label(mut v: ui.View<Action>, key: str, text: str, size: f32, color: u32 = WHITE, face: u8 = BOLD) {
     let style = ink(mut v, size, color, face)
     v.text(key, text, style)
 }
@@ -27,89 +34,116 @@ priv fn icon(s: State, mut v: ui.View<Action>, name: str, size: f32) {
     if s.icons.lookup(name) is .Some(id) { v.image("icon", ui.Size { w: size, h: size }, id) }
 }
 
-priv fn control(mut v: ui.View<Action>, bg: u32) -> ui.StyleId {
+priv fn hover(mut v: ui.View<Action>, key: str) -> f32 {
+    let over = v.is_hovered(v.scope_id().child(key))
+    let spring = ui.motion.Spring { duration: 0.16, bounce: 0.0 }
+    v.spring("hover-$key", if over { 1.0 } else { 0.0 }, ui.motion.Token { enter: spring, exit: spring })
+}
+
+priv fn control(mut v: ui.View<Action>, key: str, kind: u32) -> ui.StyleId {
+    let amount = hover(mut v, key)
+    let base = if kind == STAMP { STAMP } else if kind == PANEL { PANEL } else { BG }
+    let end: u32 = if kind == STAMP { 0xff6173 } else { 0x232323 }
     v.style(ui.Style {
-        bg: .Some(if bg == 0 { ui.Color.clear() } else { rgb(bg) }),
-        hover_bg: .Some(rgb(if bg == BLUE { 0x1889ed } else { 0x344561 })),
-        pressed_bg: .Some(rgb(0x214768)), radius: 5.0
+        bg: .Some(ui.Color.mix_srgb(rgb(base), rgb(end), amount)),
+        border_w: if kind == OUTLINE { 1.0 } else { 0.0 },
+        border: .Some(ui.Color.mix_srgb(rgb(OUTLINE), rgb(WHITE), amount)),
+        pressed_bg: .Some(rgb(if kind == STAMP { 0xff4a60 } else { 0x363636 })),
+        radius: 2.0
     })
 }
 
-priv fn button(mut v: ui.View<Action>, key: str, title: str, move action: Action, bg: u32 = 0, w: ui.Sizing = .Hug, color: u32 = WHITE) {
-    let style = control(mut v, bg)
-    v.row(key, ui.Box { w: w, h: .Fixed(36.0), align: .Center, justify: .Center, style: style, pad: ui.Insets.xy(11.0, 0.0) }) { mut v =>
-        label(mut v, "text", title, 14.0, color)
+priv fn button(mut v: ui.View<Action>, key: str, title: str, move action: Action, kind: u32 = 0, w: ui.Sizing = .Hug, color: u32 = WHITE) {
+    let style = control(mut v, key, kind)
+    let inset: f32 = if kind == 0 { 8.0 } else { 14.0 }
+    v.row(key, ui.Box { w: w, h: .Fixed(36.0), align: .Center, justify: .Center, style: style, pad: ui.Insets.xy(inset, 0.0) }) { mut v =>
+        label(mut v, "text", title, 14.0, if kind == STAMP { 0 } else { color })
     }
     v.on_click(move action)
 }
 
-priv fn icon_button(s: State, mut v: ui.View<Action>, key: str, symbol: str, title: str, move action: Action, bg: u32 = 0, height: f32 = 40.0) {
-    let style = control(mut v, bg)
-    v.row(key, ui.Box { w: .Hug, h: .Fixed(height), align: .Center, gap: 9.0, style: style, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-        icon(s, mut v, symbol, 19.0)
-        if !title.is_empty() { label(mut v, "text", title, 14.0) }
+priv fn icon_button(s: State, mut v: ui.View<Action>, key: str, symbol: str, move action: Action, height: f32 = 36.0, kind: u32 = 0) {
+    let style = control(mut v, key, kind)
+    v.row(key, ui.Box { w: .Fixed(height), h: .Fixed(height), align: .Center, justify: .Center, style: style }) { mut v =>
+        icon(s, mut v, symbol, 18.0)
     }
     v.on_click(move action)
 }
 
 priv fn link(mut v: ui.View<Action>, title: str, url: str) {
-    button(mut v, title, "$title  ↗", .Open(url.clone()), 0, .Hug, 0xc4cddd)
+    button(mut v, title, "$title ↗", .Open(url.clone()), 0, .Hug, 0xd2d2d2)
 }
 
 priv fn star(s: State, mut v: ui.View<Action>, index: u64) {
     let pinned = s.cfg.favorites.contains(s.games[index].id)
-    icon_button(s, mut v, "star", if pinned { "star" } else { "empty" }, "", .Pin(index), 0, 34.0)
+    icon_button(s, mut v, "star", if pinned { "star" } else { "empty" }, .Pin(index))
+}
+
+priv fn tabs(s: State, mut v: ui.View<Action>) {
+    let active: u64 = match s.page { .Game => 0, .Library => 1, _ => 2 }
+    v.col("tabs", ui.Box { w: .Fixed(288.0), h: .Fill }) { mut v =>
+        let x = std.num.clamp(v.spring("selected", active.to_f32() * 96.0, ui.motion.SNAP), 0.0, 192.0)
+        v.spacer("top", .Fill, .Fixed(4.0))
+        v.row("links", ui.Box { h: .Fill, align: .Center }) { mut v =>
+            let titles = ["Games", "Library", "Settings"]
+            for i in 0..3 {
+                let action = match i { 0 => Action.Home, 1 => Action.Library, _ => Action.Settings }
+                button(mut v, titles[i], titles[i], move action, 0, .Fixed(96.0), if i == active { WHITE } else { MUTED })
+            }
+        }
+        v.row("track", ui.Box { h: .Fixed(4.0) }) { mut v =>
+            v.spacer("left", .Fixed(x + 12.0), .Fill)
+            let red = fill(mut v, INK)
+            v.rect("line", ui.Box { w: .Fixed(72.0), h: .Fill, style: red })
+        }
+    }
 }
 
 priv fn navigation(s: State, mut v: ui.View<Action>) {
-    let header = fill(mut v, 0x191f2b)
-    v.row("header", ui.Box { h: .Fixed(64.0), align: .Center, style: header, gap: 10.0, pad: ui.Insets.xy(22.0, 0.0) }) { mut v =>
-        icon(s, mut v, "logo", 36.0)
-        label(mut v, "brand", "Splatter", 21.0, WHITE, ui.FACE_BOLD)
-        v.spacer("gap", .Fixed(8.0), .Hug)
-        v.col("tab", ui.Box { w: .Hug, h: .Fill, justify: .End }) { mut v =>
-            icon_button(s, mut v, "home", "gamepad", "Games", .Home, 0, 58.0)
-            let line = fill(mut v, ACCENT)
-            v.rect("line", ui.Box { h: .Fixed(3.0), style: line })
-        }
+    v.row("header", ui.Box { h: .Fixed(78.0), align: .Center, gap: 8.0, pad: ui.Insets.xy(24.0, 0.0) }) { mut v =>
+        icon(s, mut v, "logo", 34.0)
+        label(mut v, "brand", "SPLATTER", 38.0, INK, DISPLAY)
+        v.spacer("gap", .Fixed(16.0), .Hug)
+        tabs(s, mut v)
+        v.space()
         link(mut v, "Shop", "https://shop.battle.net/")
         link(mut v, "News", "https://news.blizzard.com/")
-        v.space()
-        icon_button(s, mut v, "settings", "settings", "", .Settings)
         link(mut v, "Account", "https://account.battle.net/")
-        button(mut v, "social", "Social", .ToggleSocial)
+        button(mut v, "social", if s.social { "Social −" } else { "Social +" }, .ToggleSocial, OUTLINE)
     }
-    let pins = fill(mut v, PANEL)
-    v.row("pins", ui.Box { h: .Fixed(70.0), align: .Center, style: pins, gap: 14.0, pad: ui.Insets.xy(22.0, 0.0) }) { mut v =>
-        icon_button(s, mut v, "library", "grid", "All Games", .Library, SURFACE)
+    rule(mut v, "header-rule")
+    v.row("pins", ui.Box { h: .Fixed(64.0), align: .Center, gap: 12.0, pad: ui.Insets.xy(24.0, 0.0) }) { mut v =>
+        button(mut v, "library", "PINNED", .Library, 0, .Hug, MUTED)
         for id in s.cfg.favorites {
             for i in 0..s.games.len() {
                 if id != s.games[i].id { continue }
                 let active = i == s.selected && s.page == .Game
-                let rim = v.style(ui.Style { radius: 22.0, bg: .Some(rgb(if active { ACCENT } else { 0x344561 })), hover_bg: .Some(rgb(WHITE)) })
-                v.row(id, ui.Box { style: rim, w: .Fixed(44.0), h: .Fixed(44.0), align: .Center, justify: .Center }) { mut v =>
-                    let crop = v.style(ui.Style { radius: 20.0, clip_children: true })
-                    v.stack("crop", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), style: crop, align: .Center }) { mut v =>
-                        cover(s, mut v, i, 40.0, 40.0, true)
+                let rim = v.style(ui.Style { border_w: 2.0, border: .Some(rgb(if active { WHITE } else { BG })), hover_border: .Some(rgb(MUTED)) })
+                v.row(id, ui.Box { style: rim, w: .Fixed(60.0), h: .Fixed(40.0), align: .Center, justify: .Center }) { mut v =>
+                    let crop = v.style(ui.Style { clip_children: true })
+                    v.stack("crop", ui.Box { w: .Fixed(52.0), h: .Fixed(32.0), style: crop, align: .Center }) { mut v =>
+                        cover(s, mut v, i, 52.0, 32.0, true)
                     }
                 }
                 v.on_click(.Select(i))
             }
         }
-        button(mut v, "plus", "+", .Library)
+        if s.cfg.favorites.is_empty() { label(mut v, "empty", "Star games in your library", 14.0, MUTED, BODY) }
+        button(mut v, "plus", "+", .Library, OUTLINE, .Fixed(36.0))
         v.space()
-        button(mut v, "client", "Open Battle.net  ↗", .Client)
+        button(mut v, "client", "Open Battle.net ↗", .Client)
     }
+    rule(mut v, "pins-rule")
 }
 
 priv fn draw(s: State, mut v: ui.View<Action>) {
     let width = v.width()
     let height = v.height()
     let show = s.social && (s.page == .Game || s.page == .Library)
-    let side: f32 = if show { 264.0 } else { 0.0 }
-    let foot: f32 = if s.notice.is_empty() { 0.0 } else { 46.0 }
+    let side: f32 = if show { if width < 1120.0 { 264.0 } else { 296.0 } } else { 0.0 }
+    let foot: f32 = if s.notice.is_empty() { 0.0 } else { 48.0 }
     let w = std.num.max(320.0, width - side)
-    let h = std.num.max(300.0, height - 134.0 - foot)
+    let h = std.num.max(300.0, height - HEADER - foot)
     let base = fill(mut v, BG)
     v.col("root", ui.Box { h: .Fill, style: base }) { mut v =>
         v.key(.Escape, ui.Mods {}, if s.page == .Picker { .Cancel } else { .Home })
@@ -119,15 +153,20 @@ priv fn draw(s: State, mut v: ui.View<Action>) {
                 .Game => detail(s, mut v, w, h)
                 .Library => library(s, mut v, w, h)
                 .Settings => preferences(s, mut v)
-                .Picker => picker_view(s.picker, mut v)
+                .Picker => picker_view(s, mut v)
             }
-            if show { social(s, mut v, side) }
+            if show {
+                let line = fill(mut v, RULE)
+                v.rect("split", ui.Box { w: .Fixed(1.0), h: .Fill, style: line })
+                social(s, mut v, side - 1.0)
+            }
         }
         if !s.notice.is_empty() {
-            let bar = fill(mut v, 0x233147)
-            v.row("notice", ui.Box { h: .Fixed(foot), align: .Center, style: bar, pad: ui.Insets.xy(18.0, 0.0) }) { mut v =>
-                label(mut v, "message", s.notice, 14.0)
-                v.space()
+            let bar = fill(mut v, 0x1b1012)
+            v.row("notice", ui.Box { h: .Fixed(foot), align: .Center, style: bar, gap: 16.0, pad: ui.Insets.xy(24.0, 0.0) }) { mut v =>
+                icon(s, mut v, "logo", 21.0)
+                let text = ink(mut v, 14.0, WHITE, BODY)
+                v.text_box("message", s.notice, .Fill, .Hug, text)
                 button(mut v, "dismiss", "×", .Dismiss)
             }
         }

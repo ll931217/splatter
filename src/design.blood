@@ -1,0 +1,56 @@
+namespace splatter
+
+priv const DISPLAY: u8 = 16
+priv const BODY: u8 = 17
+priv const BOLD: u8 = 18
+
+priv fn typefaces(mut window: ui.Window, root: str) needs { ui.WindowHost } {
+    let names = ["anton", "openmono-kinky-400", "openmono-brand-700"]
+    for i in 0..names.len() {
+        let slot = DISPLAY + i.to_u8()
+        let weight: u8 = if slot == BODY { 0 } else { 3 }
+        if window.font(slot, "$root/fonts/${names[i]}.ttf", weight) { continue }
+        for family in ["JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", "FreeMono"] {
+            if window.font(slot, family, weight) { break }
+        }
+    }
+}
+
+// Blood's Linux host reserves its motion preference bit but doesn't supply it yet.
+priv fn motion_preference() -> ui.MotionPref needs { Gio, std.sys.Env } {
+    if std.sys.Env.var("SPLATTER_REDUCE_MOTION") == .Some("1") { return .Instant }
+    let source = Gio.schemas()
+    if source == 0 { return .Full }
+    let schema = Gio.lookup_schema(source, c"org.gnome.desktop.interface", 1)
+    if schema == 0 { return .Full }
+    defer Gio.drop_schema(schema)
+    if Gio.has_key(schema, c"enable-animations") == 0 { return .Full }
+    let settings = Gio.preferences(schema, 0, 0)
+    defer Gio.unref(settings)
+    if Gio.enabled(settings, c"enable-animations") == 0 { .Instant } else { .Full }
+}
+
+// Print the original paintings in monochrome once, before GPU upload. The hero
+// uses an ordered screen that breaks into the black page along its left edge.
+priv fn monochrome(mut pixels: Vec<u8>) {
+    for i in 0..pixels.len() / 4 {
+        let k = i * 4
+        let y = (pixels[k].to_u64() * 3 + pixels[k + 1].to_u64() * 6 + pixels[k + 2].to_u64()) / 10
+        let tone = std.num.clamp(y * 6 / 5, 10, 255).to_u8()
+        for c in 0..3 { pixels[k + c] = tone }
+    }
+}
+
+priv fn halftone(mut pixels: Vec<u8>, width: u64) {
+    let screen: [i64; 16] = [-12, -4, 8, -4, -4, 4, 12, 4, 8, 12, 16, 12, -4, 4, 12, 4]
+    for y in 0..pixels.len() / (4 * width) {
+        for x in 0..width {
+            let k = (y * width + x) * 4
+            let level = pixels[k].to_i64()
+            let edge = std.num.clamp(330 - (x * 760 / width).to_i64(), 0, 330)
+            let grain = screen[(y % 4) * 4 + x % 4]
+            let tone = std.num.clamp((level * 5 / 4 - 40 - edge) + grain * 3, 10, 250).to_u8()
+            for c in 0..3 { pixels[k + c] = tone }
+        }
+    }
+}

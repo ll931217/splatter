@@ -11,6 +11,15 @@ The built-in image generation tool produced one original six-panel atlas. The la
 
 These illustrations are unofficial. The game names identify the titles launched by the shortcuts.
 
+Splatter applies a monochrome treatment and a halftone screen to the featured cover when it loads the textures. The original JPEG files remain in color.
+
+## Identity and fonts
+
+The header and desktop icon use a droplet with a play cutout inspired by [Blood’s wordmark](https://github.com/anomalyco/blood/blob/625e8c74f8938a2f727e59770f5039bdccac9a8c/docs/assets/blood.svg). The bundled fonts come from the [Blood landing page](https://github.com/anomalyco/blood/tree/625e8c74f8938a2f727e59770f5039bdccac9a8c/site/vendor/landing-base/public/fonts). The WOFF2 files were decompressed to TrueType files with `woff2_decompress`.
+
+* Anton Regular sets the wordmark and game titles. See the [Anton license](fonts/anton-OFL.txt).
+* OpenMono Kinky Regular and OpenMono Bold set body copy and controls. See the [OpenMono license](fonts/OpenMono-OFL.txt).
+
 ## Generation prompt
 
 ```text

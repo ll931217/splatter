@@ -1,7 +1,7 @@
 namespace splatter
 
 priv fn paragraph(mut v: ui.View<Action>, key: str, text: str) {
-    let style = ink(mut v, 14.0, MUTED, ui.FACE_REGULAR)
+    let style = ink(mut v, 15.0, MUTED, BODY)
     v.text_box(key, text, .Fill, .Hug, style)
 }
 
@@ -9,37 +9,37 @@ priv fn social(s: State, mut v: ui.View<Action>, side: f32) {
     let names = ["Friends & presence", "Chats & groups", "Voice chat"]
     let icons = ["people", "chat", "headset"]
     let tips = [
-        "Add a BattleTag, accept requests or invite friends in the Battle.net friends list. Select your avatar to change your status.",
-        "Select a friend to send a message. Open the social window in Battle.net to create a group or manage conversations.",
-        "Open a chat or group in Battle.net and select the voice control. Choose audio devices in Battle.net settings and check Linux microphone routing."
+        "Use the Battle.net friends list to add a BattleTag or invite a friend. Select your avatar to change your status.",
+        "Select a friend to message them. Open the social window in Battle.net to create a group or manage chats.",
+        "Open a chat or group and choose voice. Check your mic and output in Battle.net and Linux sound settings."
     ]
-    let panel = fill(mut v, PANEL)
-    let gap: f32 = if v.height() < 740.0 { 7.0 } else { 13.0 }
-    v.col("social", ui.Box { w: .Fixed(side), h: .Fill, gap: gap, style: panel, pad: ui.Insets.xy(18.0, 14.0) }) { mut v =>
-        v.row("header", ui.Box { align: .Center, gap: 9.0 }) { mut v =>
-            icon(s, mut v, "people", 19.0)
-            label(mut v, "title", "Social", 18.0)
+    let pad: f32 = if side < 280.0 { 16.0 } else { 24.0 }
+    v.col("social", ui.Box { w: .Fixed(side), h: .Fill, pad: ui.Insets.xy(pad, 16.0), gap: 16.0 }) { mut v =>
+        v.row("header", ui.Box { align: .Center }) { mut v =>
+            label(mut v, "title", "Social", 24.0)
             v.space()
             button(mut v, "close", "×", .ToggleSocial)
         }
-        let line = fill(mut v, SURFACE)
-        v.rect("line", ui.Box { h: .Fixed(1.0), style: line })
-        label(mut v, "heading", "Connect with friends", 16.0)
-        paragraph(mut v, "help", "Sign in through the official Battle.net app to use social features.")
-        button(mut v, "open", "Open Battle.net  ↗", .Client, SURFACE, .Fill)
-        for i in 0..3 {
-            let active = s.guide == .Some(i)
-            let bg = control(mut v, if active { SURFACE } else { 0 })
-            v.row_ix(i, ui.Box { h: .Fixed(38.0), align: .Center, gap: 9.0, pad: ui.Insets.xy(9.0, 0.0), style: bg }) { mut v =>
-                icon(s, mut v, icons[i], 19.0)
-                label(mut v, "name", names[i], 14.0, 0xc4cddd)
-                v.space()
-                label(mut v, "expand", if active { "−" } else { "+" }, 16.0, MUTED)
+        rule(mut v, "top")
+        v.scroll("guides", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
+            paragraph(mut v, "help", "Sign in to Battle.net to see friends, send messages and join voice chat.")
+            button(mut v, "open", "Open Battle.net ↗", .Client, OUTLINE, .Fill)
+            v.spacer("gap", .Fill, .Fixed(4.0))
+            for i in 0..3 {
+                let active = s.guide == .Some(i)
+                rule(mut v, "rule-$i")
+                let bg = control(mut v, icons[i], if active { PANEL } else { 0 })
+                v.row(icons[i], ui.Box { h: .Fixed(32.0), align: .Center, gap: 10.0, style: bg }) { mut v =>
+                    icon(s, mut v, icons[i], 18.0)
+                    label(mut v, "name", names[i], 14.0)
+                    v.space()
+                    label(mut v, "expand", if active { "−" } else { "+" }, 17.0)
+                }
+                v.on_click(.Guide(i))
+                if active { paragraph(mut v, "tip-$i", tips[i]) }
             }
-            v.on_click(.Guide(i))
-            if active { paragraph(mut v, "tip", tips[i]) }
+            rule(mut v, "last")
         }
-        v.space()
         link(mut v, "Battle.net Support", "https://support.battle.net/")
     }
 }
